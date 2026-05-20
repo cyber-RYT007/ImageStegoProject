@@ -6,7 +6,15 @@ import shutil
 
 app = FastAPI()
 
-KEY = Fernet.generate_key()
+import os
+KEY_FILE = "secret.key"
+if os.path.exists(KEY_FILE):
+    with open(KEY_FILE, "rb") as f:
+        KEY = f.read()
+else:
+    KEY = Fernet.generate_key()
+    with open(KEY_FILE, "wb") as f:
+        f.write(KEY)
 
 @app.post("/encode")
 async def encode(image: UploadFile = File(...), secret: str = Form(...)):
