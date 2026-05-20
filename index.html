@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ImageStego — Covert Payload Tool</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:      #080b0f;
+      --surface: #0e1318;
+      --border:  #1a2530;
+      --green:   #00ff88;
+      --green2:  #00cc6a;
+      --red:     #ff4466;
+      --muted:   #3a4a5a;
+      --text:    #c8d8e8;
+      --mono:    'Share Tech Mono', monospace;
+      --sans:    'Syne', sans-serif;
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      cursor: crosshair;
+    }
+
+    /* Grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,255,136,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,136,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Scanlines */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      margin-bottom: 56px;
+      animation: fadeDown 0.7s ease both;
+    }
+    .logo-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--green);
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      opacity: 0.7;
+    }
+    header h1 {
+      font-size: clamp(36px, 7vw, 64px);
+      font-weight: 800;
+      letter-spacing: -2px;
+      line-height: 1;
+      color: #fff;
+    }
+    header h1 span {
+      color: var(--green);
+      text-shadow: 0 0 30px rgba(0,255,136,0.4);
+    }
+    .tagline {
+      margin-top: 14px;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+    .tagline b { color: var(--green); font-weight: 400; }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 2px;
+      margin-bottom: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      animation: fadeUp 0.6s 0.1s ease both;
+    }
+    .tab {
+      flex: 1;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-align: center;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.25s;
+      text-transform: uppercase;
+    }
+    .tab.active {
+      background: var(--green);
+      color: #000;
+      font-weight: 700;
+      box-shadow: 0 0 20px rgba(0,255,136,0.25);
+    }
+    .tab:not(.active):hover { color: var(--green); }
+
+    /* ── Panel ── */
+    .panel { display: none; animation: fadeUp 0.4s ease both; }
+    .panel.active { display: block; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--green), transparent);
+      opacity: 0.6;
+    }
+
+    /* ── Drop zone ── */
+    .drop-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 12px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      margin-bottom: 24px;
+      position: relative;
+      background: rgba(0,255,136,0.01);
+    }
+    .drop-zone:hover, .drop-zone.dragging {
+      border-color: var(--green);
+      background: rgba(0,255,136,0.04);
+      box-shadow: 0 0 30px rgba(0,255,136,0.08) inset;
+    }
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .drop-icon {
+      font-size: 36px;
+      margin-bottom: 10px;
+      display: block;
+      filter: grayscale(0.5);
+      transition: filter 0.3s;
+    }
+    .drop-zone:hover .drop-icon { filter: grayscale(0); }
+    .drop-label {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .drop-label b { color: var(--green); font-weight: 400; }
+    .file-name {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--green);
+      display: none;
+    }
+
+    /* Image preview */
+    .preview-wrap {
+      display: none;
+      margin-bottom: 24px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      position: relative;
+    }
+    .preview-wrap img {
+      width: 100%;
+      max-height: 240px;
+      object-fit: cover;
+      display: block;
+      filter: brightness(0.85);
+    }
+    .preview-badge {
+      position: absolute;
+      top: 10px; left: 10px;
+      background: rgba(0,0,0,0.7);
+      border: 1px solid var(--green);
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--green);
+      padding: 3px 10px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── Field ── */
+    .field { margin-bottom: 20px; }
+    .field label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .field label span { color: var(--green); }
+    textarea, input[type="text"] {
+      width: 100%;
+      background: rgba(0,255,136,0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 14px;
+      padding: 14px 16px;
+      outline: none;
+      resize: none;
+      transition: border-color 0.25s, box-shadow 0.25s;
+      caret-color: var(--green);
+    }
+    textarea:focus, input[type="text"]:focus {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(0,255,136,0.08);
+    }
+    textarea::placeholder, input::placeholder { color: var(--muted); }
+    .char-count {
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* ── Button ── */
+    .btn {
+      width: 100%;
+      padding: 16px;
+      border-radius: 10px;
+      border: none;
+      font-family: var(--mono);
+      font-size: 14px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-encode {
+      background: var(--green);
+      color: #000;
+      font-weight: 700;
+    }
+    .btn-encode:hover {
+      background: #fff;
+      box-shadow: 0 0 40px rgba(0,255,136,0.3);
+      transform: translateY(-1px);
+    }
+    .btn-encode:active { transform: translateY(0); }
+    .btn-decode {
+      background: transparent;
+      color: var(--green);
+      border: 1.5px solid var(--green);
+    }
+    .btn-decode:hover {
+      background: rgba(0,255,136,0.08);
+      box-shadow: 0 0 30px rgba(0,255,136,0.15);
+    }
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    /* Spinner inside button */
+    .btn .spinner {
+      display: none;
+      width: 16px; height: 16px;
+      border: 2px solid rgba(0,0,0,0.2);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto;
+    }
+    .btn.loading .btn-text { display: none; }
+    .btn.loading .spinner { display: inline-block; }
+
+    /* ── Result boxes ── */
+    .result {
+      display: none;
+      margin-top: 24px;
+      border-radius: 12px;
+      overflow: hidden;
+      animation: fadeUp 0.4s ease both;
+    }
+    .result.show { display: block; }
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.15em;
+    }
+    .result-header .status { display: flex; align-items: center; gap: 8px; }
+    .dot-live {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse-dot 1.5s ease infinite;
+    }
+    .result.error .dot-live { background: var(--red); animation: none; }
+    .result-success .result-header { background: rgba(0,255,136,0.08); color: var(--green); border-bottom: 1px solid rgba(0,255,136,0.15); }
+    .result-error .result-header   { background: rgba(255,68,102,0.08); color: var(--red);   border-bottom: 1px solid rgba(255,68,102,0.15); }
+    .result-body {
+      padding: 20px 18px;
+      background: rgba(0,0,0,0.3);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--text);
+    }
+
+    /* Download button */
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 10px 20px;
+      border-radius: 8px;
+      background: var(--green);
+      color: #000;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-decoration: none;
+      text-transform: uppercase;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+    }
+    .btn-download:hover { background: #fff; transform: translateY(-1px); }
+
+    /* Decoded secret */
+    .secret-box {
+      margin-top: 12px;
+      background: rgba(0,255,136,0.05);
+      border: 1px solid rgba(0,255,136,0.2);
+      border-radius: 10px;
+      padding: 16px 18px;
+      font-family: var(--mono);
+      font-size: 15px;
+      color: var(--green);
+      word-break: break-all;
+      position: relative;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px; right: 10px;
+      background: rgba(0,255,136,0.1);
+      border: 1px solid rgba(0,255,136,0.25);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--green);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .copy-btn:hover { background: rgba(0,255,136,0.2); }
+
+    /* ── How it works ── */
+    .how-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-top: 40px;
+      animation: fadeUp 0.6s 0.3s ease both;
+    }
+    .how-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 20px;
+      position: relative;
+    }
+    .how-num {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.2em;
+      margin-bottom: 10px;
+    }
+    .how-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+    .how-desc {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+    .how-icon {
+      font-size: 24px;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    /* ── Footer ── */
+    footer {
+      margin-top: 64px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      animation: fadeUp 0.6s 0.4s ease both;
+    }
+    footer span { color: var(--green); }
+
+    /* ── Animations ── */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes pulse-dot {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: 0.4; transform: scale(0.7); }
+    }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-tag">// Covert Communication Tool</div>
+    <h1>Image<span>Stego</span></h1>
+    <p class="tagline">LSB steganography + <b>Fernet encryption</b> · hide secrets inside pixels</p>
+  </header>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('encode', this)">⬆ Encode — Hide Secret</button>
+    <button class="tab" onclick="switchTab('decode', this)">⬇ Decode — Extract Secret</button>
+  </div>
+
+  <!-- ══ ENCODE PANEL ══ -->
+  <div class="panel active" id="panel-encode">
+    <div class="card">
+
+      <!-- Image drop -->
+      <div class="field">
+        <label>01 — <span>Select Carrier Image</span> (PNG or BMP)</label>
+        <div class="drop-zone" id="encDropZone">
+          <input type="file" id="encImage" accept=".png,.bmp" onchange="previewImage(this,'encPreview','encDropZone','encFileName')"/>
+          <span class="drop-icon">🖼️</span>
+          <div class="drop-label">Drop image here or <b>click to browse</b></div>
+          <div class="file-name" id="encFileName"></div>
+        </div>
+        <div class="preview-wrap" id="encPreview">
+          <img id="encPreviewImg" src="" alt="preview"/>
+          <div class="preview-badge">CARRIER IMAGE</div>
+        </div>
+      </div>
+
+      <!-- Secret message -->
+      <div class="field">
+        <label>02 — <span>Secret Payload</span></label>
+        <textarea id="encSecret" rows="4" placeholder="Enter the secret message to hide inside the image..." oninput="updateCount(this,'encCount')"></textarea>
+        <div class="char-count"><span id="encCount">0</span> chars</div>
+      </div>
+
+      <!-- Encode button -->
+      <button class="btn btn-encode" id="encBtn" onclick="doEncode()">
+        <span class="btn-text">⬆ Encode &amp; Download Stego Image</span>
+        <span class="spinner"></span>
+      </button>
+
+      <!-- Result -->
+      <div class="result" id="encResult">
+        <div class="result-header">
+          <div class="status"><div class="dot-live"></div><span id="encStatusText">PAYLOAD EMBEDDED</span></div>
+          <span id="encTime"></span>
+        </div>
+        <div class="result-body" id="encResultBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ DECODE PANEL ══ -->
+  <div class="panel" id="panel-decode">
+    <div class="card">
+
+      <!-- Stego image drop -->
+      <div class="field">
+        <label>01 — <span>Upload Stego Image</span> (encoded PNG)</label>
+        <div class="drop-zone" id="decDropZone">
+          <input type="file" id="decImage" accept=".png,.bmp" onchange="previewImage(this,'decPreview','decDropZone','decFileName')"/>
+          <span class="drop-icon">🔍</span>
+          <div class="drop-label">Drop stego image here or <b>click to browse</b></div>
+          <div class="file-name" id="decFileName"></div>
+        </div>
+        <div class="preview-wrap" id="decPreview">
+          <img id="decPreviewImg" src="" alt="preview"/>
+          <div class="preview-badge">STEGO IMAGE</div>
+        </div>
+      </div>
+
+      <!-- Decode button -->
+      <button class="btn btn-decode" id="decBtn" onclick="doDecode()">
+        <span class="btn-text">⬇ Decode &amp; Reveal Secret</span>
+        <span class="spinner" style="border-color:rgba(0,255,136,0.2);border-top-color:var(--green);"></span>
+      </button>
+
+      <!-- Result -->
+      <div class="result" id="decResult">
+        <div class="result-header">
+          <div class="status"><div class="dot-live"></div><span id="decStatusText">SECRET EXTRACTED</span></div>
+          <span id="decTime"></span>
+        </div>
+        <div class="result-body" id="decResultBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="how-grid">
+    <div class="how-card">
+      <span class="how-icon">🔐</span>
+      <div class="how-num">STEP 01</div>
+      <div class="how-title">Fernet Encryption</div>
+      <div class="how-desc">Your secret is encrypted with AES-128-CBC via Python's <code>cryptography.fernet</code> before embedding.</div>
+    </div>
+    <div class="how-card">
+      <span class="how-icon">🖼️</span>
+      <div class="how-num">STEP 02</div>
+      <div class="how-title">LSB Injection</div>
+      <div class="how-desc">Each bit of the encrypted payload replaces the Least Significant Bit of each pixel channel — visually imperceptible.</div>
+    </div>
+    <div class="how-card">
+      <span class="how-icon">📦</span>
+      <div class="how-num">STEP 03</div>
+      <div class="how-title">Header Packing</div>
+      <div class="how-desc">A 4-byte struct header stores payload length so the decoder knows exactly how many bits to extract.</div>
+    </div>
+    <div class="how-card">
+      <span class="how-icon">🔓</span>
+      <div class="how-num">STEP 04</div>
+      <div class="how-title">Decrypt & Reveal</div>
+      <div class="how-desc">On decode, LSBs are read back, the header is parsed, ciphertext extracted and decrypted to plain text.</div>
+    </div>
+  </div>
+
+  <footer>
+    Built by <span>Rushil Varade</span> · ImageStegoProject · LSB + Fernet · 2025
+  </footer>
+</div>
+
+<script>
+  const API = "http://127.0.0.1:8000"; // Change if deployed
+
+  /* ── Tab switch ── */
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-' + name).classList.add('active');
+  }
+
+  /* ── Image preview ── */
+  function previewImage(input, previewId, zoneId, nameId) {
+    const file = input.files[0];
+    if (!file) return;
+    document.getElementById(nameId).textContent = '✓ ' + file.name;
+    document.getElementById(nameId).style.display = 'block';
+    const reader = new FileReader();
+    reader.onload = e => {
+      const wrap = document.getElementById(previewId);
+      wrap.querySelector('img').src = e.target.result;
+      wrap.style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  /* ── Char count ── */
+  function updateCount(el, countId) {
+    document.getElementById(countId).textContent = el.value.length;
+  }
+
+  /* ── Drag styling ── */
+  document.querySelectorAll('.drop-zone').forEach(zone => {
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragging'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragging'));
+    zone.addEventListener('drop', () => zone.classList.remove('dragging'));
+  });
+
+  /* ── Encode ── */
+  async function doEncode() {
+    const imageFile = document.getElementById('encImage').files[0];
+    const secret    = document.getElementById('encSecret').value.trim();
+    const btn       = document.getElementById('encBtn');
+    const result    = document.getElementById('encResult');
+
+    if (!imageFile) return alert('Please select a carrier image.');
+    if (!secret)    return alert('Please enter a secret message.');
+
+    btn.classList.add('loading');
+    btn.disabled = true;
+    result.className = 'result';
+
+    try {
+      const form = new FormData();
+      form.append('image', imageFile);
+      form.append('secret', secret);
+
+      const t0  = Date.now();
+      const res = await fetch(`${API}/encode`, { method: 'POST', body: form });
+      const ms  = Date.now() - t0;
+
+      if (!res.ok) {
+        const err = await res.text();
+        showResult('encResult', false, 'ENCODE FAILED', `Error: ${err}`, ms);
+        return;
+      }
+
+      const blob = await res.blob();
+      const url  = URL.createObjectURL(blob);
+
+      showResult('encResult', true, 'PAYLOAD EMBEDDED', `
+        <div style="margin-bottom:12px;">
+          ✅ Secret successfully embedded into image<br>
+          📁 File: <b style="color:var(--green)">${imageFile.name}</b><br>
+          📏 Payload: <b style="color:var(--green)">${secret.length} chars</b> encrypted + LSB-injected<br>
+          ⚡ Time: <b style="color:var(--green)">${ms}ms</b>
+        </div>
+        <a class="btn-download" href="${url}" download="stego_${imageFile.name}">
+          ⬇ Download Stego Image
+        </a>
+      `, ms);
+
+    } catch(e) {
+      showResult('encResult', false, 'CONNECTION ERROR',
+        '⚠ Cannot reach backend. Is FastAPI running?<br><code style="color:var(--green)">uvicorn app:app --reload</code>', 0);
+    } finally {
+      btn.classList.remove('loading');
+      btn.disabled = false;
+    }
+  }
+
+  /* ── Decode ── */
+  async function doDecode() {
+    const imageFile = document.getElementById('decImage').files[0];
+    const btn       = document.getElementById('decBtn');
+    const result    = document.getElementById('decResult');
+
+    if (!imageFile) return alert('Please upload a stego image.');
+
+    btn.classList.add('loading');
+    btn.disabled = true;
+    result.className = 'result';
+
+    try {
+      const form = new FormData();
+      form.append('image', imageFile);
+
+      const t0  = Date.now();
+      const res = await fetch(`${API}/decode`, { method: 'POST', body: form });
+      const ms  = Date.now() - t0;
+
+      if (!res.ok) {
+        const err = await res.text();
+        showResult('decResult', false, 'DECODE FAILED', `Error: ${err}`, ms);
+        return;
+      }
+
+      const secret = await res.text();
+      showResult('decResult', true, 'SECRET EXTRACTED', `
+        <div style="margin-bottom:10px;font-size:12px;color:var(--muted);">
+          🔓 Decrypted payload from <b style="color:var(--text)">${imageFile.name}</b> in <b style="color:var(--green)">${ms}ms</b>
+        </div>
+        <div class="secret-box" id="secretBoxInner">
+          ${escapeHtml(secret)}
+          <button class="copy-btn" onclick="copySecret()">Copy</button>
+        </div>
+      `, ms);
+
+    } catch(e) {
+      showResult('decResult', false, 'CONNECTION ERROR',
+        '⚠ Cannot reach backend. Is FastAPI running?<br><code style="color:var(--green)">uvicorn app:app --reload</code>', 0);
+    } finally {
+      btn.classList.remove('loading');
+      btn.disabled = false;
+    }
+  }
+
+  /* ── Helpers ── */
+  function showResult(id, ok, statusText, bodyHTML, ms) {
+    const el   = document.getElementById(id);
+    const cls  = ok ? 'result-success' : 'result-error';
+    el.className = `result show ${cls}`;
+    el.querySelector('[id$="StatusText"]').textContent = statusText;
+    el.querySelector('[id$="Time"]').textContent       = ms ? `${ms}ms` : '';
+    el.querySelector('[id$="ResultBody"]').innerHTML   = bodyHTML;
+  }
+
+  function copySecret() {
+    const box = document.getElementById('secretBoxInner');
+    const text = box.firstChild.textContent.trim();
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = box.querySelector('.copy-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 1500);
+    });
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+</script>
+</body>
+</html>
